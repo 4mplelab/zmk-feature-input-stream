@@ -2,20 +2,26 @@
 
 ![ZMK Version](https://img.shields.io/badge/ZMK-master-blue)
 
-A ZMK module that streams key press/release events and layer changes to a web UI for live visualization.
+**キーの押下・離しとレイヤーの変化を、ブラウザの画面へリアルタイムに送る ZMK モジュールです。**
 
-## Features
+---
 
-- **Live key streaming**: forwards every physical key press/release over the custom Studio RPC protocol
-- **Layer tracking**: notifies the web UI whenever the active layer changes
-- **Web visualizer**: renders the physical key layout, highlights pressed keys, plays a unique beep per key, and marks keys that have been pressed at least once
-- **Behavior & keycode history**: shows a rolling log of firmware behavior events and browser key events
+## ✨ 特徴
 
-## Usage
+| 機能 | 内容 |
+| --- | --- |
+| ⚡ キーのストリーミング | 物理キーの押下・離しを、Studio の独自 RPC 経由で送信 |
+| 🗂️ レイヤーの追跡 | 有効なレイヤーが変わったら、Web UI に通知 |
+| 🖥️ Web ビジュアライザ | キー配列を描き、押したキーを光らせる。キーごとに違う音を鳴らし、一度でも押したキーに印を付ける |
+| 📜 履歴 | FW の動作イベントとブラウザ側のキーイベントを、流れるログで表示 |
 
-### 1. Add the module to your ZMK config
+---
 
-In your `config/west.yml`:
+## 🚀 セットアップ
+
+### 1. モジュールを追加する
+
+`config/west.yml` に追加します。
 
 ```yaml
 manifest:
@@ -36,95 +42,108 @@ manifest:
     path: config
 ```
 
-### 2. Enable the feature in your keyboard config
+### 2. キーボードの `.conf` で有効にする
 
-In your keyboard's `.conf` file:
-
-```
+```conf
 CONFIG_ZMK_INPUT_STREAM_FEATURE=y
 CONFIG_ZMK_INPUT_STREAM_FEATURE_STUDIO_RPC=y
 
-# Encoding nanopb requires more stack space
+# nanopb のエンコードに必要なスタック
 CONFIG_ZMK_LOW_PRIORITY_THREAD_STACK_SIZE=2048
 ```
 
-`CONFIG_ZMK_STUDIO=y` is also required (and the `studio-rpc-usb-uart` snippet or equivalent transport).
+> 💡 `CONFIG_ZMK_STUDIO=y` も必要です（`studio-rpc-usb-uart` スニペットなど、転送方法の設定も併せて）。
 
-### 3. Bind the Studio unlock behavior
+### 3. Studio のロック解除を割り当てる
 
-The input stream subsystem is **secured** — Studio must be unlocked before streaming can be enabled. Add `&studio_unlock` to a key in your keymap.
+input stream は **保護されています**。配列の編集と同じく、Studio のロックを解除しないと開始できません。キーマップの好きなキーに `&studio_unlock` を割り当ててください。
 
-### 4. Open the web UI
+### 4. Web UI を開く
 
-Connect your keyboard via USB, open the web UI, click **Connect Serial**, unlock Studio, then click **Enable Stream**.
+1. キーボードを USB でつなぐ
+2. Web UI を開き、**Connect Serial** を押す
+3. Studio のロックを解除する
+4. **Enable Stream** を押す
 
-## Web UI layout
+---
 
+## 🖼️ Web UI の画面
+
+```text
+┌──────────────────────────────────────────┐
+│ • Streaming  Layer 0   [Enable Stream]   │
+├──────────────────────────────────────────┤
+│ Keyboard Layout                          │
+│  ┌───┬───┬───┬───┐                       │
+│  │ A │ B │ C │ D │  （押すと青く光る）   │
+│  └───┴───┴───┴───┘                       │
+│       ● ＝ 一度でも押したキー            │
+├──────────────────────────────────────────┤
+│ Behavior Events   │ JS Key Events        │
+│ #0  Key Press  A  │ A                    │
+│ #0  Key Press  A  │ A                    │
+└──────────────────────────────────────────┘
 ```
-┌──────────────────────────────────────┐
-│ • Streaming  Layer 0   [Enable Stream]│
-├──────────────────────────────────────┤
-│ Keyboard Layout                       │
-│  ┌───┬───┬───┬───┐                   │
-│  │ A │ B │ C │ D │  (pressed = blue) │
-│  └───┴───┴───┴───┘                   │
-│        ● = pressed at least once      │
-├──────────────────────────────────────┤
-│ Behavior Events   │ JS Key Events     │
-│ #0  Key Press  A  │ A                 │
-│ #0  Key Press  A  │ A                 │
-└──────────────────────────────────────┘
-```
 
-## Development
+---
+
+## 🧪 開発
 
 ```bash
-# Run all lint + tests
+# lint とテストをすべて実行
 pre-commit run
 
-# Run firmware unit + build tests
+# FW のユニットテストとビルドのテスト
 python3 -m unittest
 
-# Run web tests
+# Web のテスト
 cd web && npm test
 ```
 
-## Known issue
+---
 
-If device is disconnected from web UI before stopping stream, zmk zmk_workqueue_lowprio_work_q becomes in stuck to wait finishing sending streaming data.
-Timeout improvement in zmk is required for improvement.
+## ⚠️ 既知の問題
 
-## Fork extensions: input-stream v2
+> [!WARNING]
+> Web UI を切断してから配信を止めると、ZMK の `zmk_workqueue_lowprio_work_q` が送信の完了を待ったまま止まることがあります。ZMK 側のタイムアウト改善が必要です。
 
-This fork retains the original subsystem identifier and v1 field numbers.
-With `CONFIG_ZMK_INPUT_STREAM_SECURE=n` (the default), the existing web UI
-and `enable_stream` / `disable_stream` continue to require Studio unlock.
-No ZMK keymap-editing permissions are changed.
+---
 
-New clients can discover protocol version/capabilities, subscribe separately
-to physical keys and layers, and obtain an authoritative state containing
-pressed keys, all currently active layers, the implicit default layer and
-layer priority order. State is returned when subscribing and can be fetched
-again after a gap. Notifications carry an epoch and sequence number. A full
-state is sent after queue overflow, avoiding a permanently highlighted key
-when a release was dropped. Disabled key subscriptions do not send pressed
-key state in layer snapshots.
+## 🔐 v2 の拡張（フォーク）
 
-Notifications use a dedicated low-priority worker. Disconnecting the active
-BLE host, disconnecting USB, or changing the selected output clears the
-subscription and pending notifications. Disconnecting a split peripheral
-alone does not stop the host's stream. A transport operation already in
-progress still depends on the ZMK transport implementation; this module
-cannot guarantee recovery from every lower-level USB/BLE transport stall.
+このフォークは、元の subsystem の識別子と v1 のフィールド番号をそのまま残しています。
 
-### Optional authenticated, encrypted display channel
+### 変わらないこと
 
-The v2 security integration is experimental. It uses the standard
-`Noise_IK_25519_ChaChaPoly_SHA256` protocol, implemented by a pinned subset of
-[Noise-C](https://github.com/rweather/noise-c). It has not received an
-independent security audit. It does not implement a new cryptographic primitive.
+- `CONFIG_ZMK_INPUT_STREAM_SECURE=n`（既定）では、既存の Web UI と `enable_stream` / `disable_stream` は、引き続き Studio のロック解除を必要とします
+- ZMK のキーマップ編集の権限は変わりません
 
-Use this fork in your `config/west.yml` (pin a reviewed commit for a release):
+### 新しくできること
+
+新しいクライアントは次のことができます。
+
+- プロトコルのバージョンと機能を確認する
+- 物理キーとレイヤーの購読を別々に行う
+- 押されているキー・有効なレイヤー・既定のレイヤー・レイヤーの優先順位を、一度に取得する（購読時に返り、隙間が空いたあとに再取得もできる）
+
+通知には epoch と sequence number が付きます。キューがあふれたあとは全体の状態を送り直すため、離した通知が落ちても、キーが光ったままになりません。
+
+### 通知と切断
+
+- 通知は専用の低優先度ワーカーで送ります
+- BLE のホストや USB を切断する、または出力先を変えると、購読と保留中の通知は消えます
+- 分割したペリフェラルを切断しても、ホストへの配信は止まりません
+- 送信中の転送処理は ZMK の転送層に依存します。USB/BLE の下位層の詰まりは、このモジュールだけでは回復できません
+
+### 任意：認証と暗号化つきの表示チャネル（実験的）
+
+> [!CAUTION]
+> 安全性の検証はまだです。独立した第三者による監査は受けていません。新しい暗号プリミティブは実装していません。
+
+- 方式：`Noise_IK_25519_ChaChaPoly_SHA256`
+- 実装：[Noise-C](https://github.com/rweather/noise-c) の固定したサブセット
+
+`config/west.yml`（リリースでは確認済みのコミットに固定してください）：
 
 ```yaml
 manifest:
@@ -137,8 +156,7 @@ manifest:
       revision: feature/secure-stream-v2
 ```
 
-Retain the other required ZMK/custom-Studio projects and the existing module
-feature settings. On the central/host-facing device, add:
+中央側（ホストにつながる側）の `.conf` に追加します。
 
 ```conf
 CONFIG_ZMK_INPUT_STREAM_FEATURE=y
@@ -150,54 +168,44 @@ CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_REQUEST_PAYLOAD_MAX_BYTES=256
 CONFIG_ZMK_STUDIO_RPC_THREAD_STACK_SIZE=6000
 ```
 
-Studio locking, persistent Zephyr settings storage and a cryptographically
-secure entropy source are required. `SETTINGS_NONE` is rejected. Changing security mode is
-a build-time setting: rebuild and flash the firmware. The security code is
-not linked into a disabled build. The normal Bluetooth pairing/encryption
-and Studio's editing lock remain in effect.
+- Studio のロック、Zephyr の設定の永続保存、暗号に使える乱数源が必要です
+- `SETTINGS_NONE` は拒否されます
+- 保護の有無はビルド時の設定です。変えたら書き直してください
+- 無効のビルドには、保護のコードは入りません
+- Bluetooth のペアリング・暗号化と、Studio の編集ロックはそのまま有効です
 
-In a compatible native client, such as Keymap Viewer:
+#### 対応クライアント（例：Chirakey）での登録
 
-1. Connect on a trusted computer, physically unlock Studio, and explicitly
-   choose **register for input notifications**. Registering the client public
-   key and returning the keyboard public key are allowed only while unlocked.
-2. The computer stores its private key in its OS credential store; the
-   keyboard stores its private key and authorized client public keys in settings.
-3. Later connections automatically authenticate and derive fresh session keys.
-   Encrypted display commands and notifications work while Studio is locked.
-   The keymap-editing lock is not unlocked by this authentication.
-4. To remove one client or all notification registrations, physically unlock
-   Studio and use the compatible client's registration controls. This does
-   not reset the keymap or Bluetooth bonds.
+1. 信頼できるコンピュータでつなぎ、キーボードの Studio を物理的に解除する
+2. **入力通知の登録**を選ぶ（解除中だけ、クライアントの公開鍵の登録と、キーボードの公開鍵の受け取りができます）
+3. 秘密鍵はコンピュータの OS の資格情報ストアに保存されます。キーボード側は、秘密鍵と許可したクライアントの公開鍵を設定に保存します
+4. 次回からは自動で認証し、新しいセッションの鍵を作ります。Studio がロック中でも、暗号化された表示のコマンドと通知は動きます。ただし、キーマップ編集のロックはこの認証では解除されません
+5. 登録を消すには、Studio を物理的に解除してから、クライアントの登録の画面で操作します。キーマップや Bluetooth のペアリングはリセットされません
 
-There is no plaintext input-stream fallback in a secure build. The original
-web example has no native credential store or v2 Noise adapter and is for the
-default, non-secure mode. Do not enable secure mode and expect the old example
-to display input. An old client can still use its other Studio features.
+> [!IMPORTANT]
+> 保護つきのビルドには、暗号化されていない入力通知の経路はありません。元の Web 例には、OS の資格情報ストアと v2 の Noise のアダプタがなく、保護なしの既定の設定向けです。保護を有効にしたら、古い例では入力を表示できません。古いクライアントは、Studio のほかの機能は使えます。
 
-### Security and performance notes
+### セキュリティと性能の注意
 
-- Physical key positions and keymaps can reveal typed content. In non-secure
-  mode, Studio unlock permits starting notifications; relocking does not stop
-  an already enabled stream. This is not per-application authentication.
-- Secure mode authorizes holders of registered keys. Enrollment must be done
-  on a trusted computer. It is not executable attestation and cannot protect
-  against compromise of the authorized application, its OS, or extracted keys.
-- The added encryption protects this display channel. It does not encrypt
-  other Studio extensions or replace the keyboard's normal HID/OS protections.
-- Authentication/key exchange happens on connection, not on every key. Each
-  notification still requires symmetric authenticated encryption and an
-  authentication tag, increasing CPU work, traffic, memory use and energy use.
-- Encryption runs on the notification worker, outside the physical input
-  event handler. CPU and radio resources are shared, so zero impact on typing,
-  highlighting latency or battery life is not guaranteed. Hardware crypto
-  acceleration is not assumed by this portable Noise-C backend.
-- Firmware builds, published Noise test vectors and native-simulator tests
-  are checked. End-to-end latency, peak RAM and battery impact on actual LisM /
-  LisM Pro hardware have not yet been measured. Compile-time RAM reports do
-  not include every transient allocation or stack high-water mark.
+**セキュリティ**
 
-See [the v2 wire protocol](docs/protocol-v2.md) for client integration. Keymap
-Viewer's highlight toggle uses independent key subscriptions with this fork;
-with non-secure firmware relocked, it falls back to application-side filtering
-until unlock, preserving the original Studio lock condition.
+- 物理キーの位置やキーマップから、入力した内容が推測できる場合があります
+- 保護なしのモードでは、Studio を解除すると通知を開始できます。再ロックしても、開始済みの配信は止まりません。アプリごとの認証ではありません
+- 保護ありのモードは、登録した鍵の持ち主を認可するだけです。登録は信頼できるコンピュータで行ってください
+- 実行ファイルの証明にはなりません。認可されたアプリ・その OS・抜き出された鍵が侵害された場合は防げません
+- 暗号化はこの表示の経路だけを守ります。ほかの Studio の拡張や、キーボードの通常の HID／OS の保護は置き換えません
+
+**性能**
+
+- 認証と鍵交換は接続のときに一度だけ行います。通知ごとに、対称鍵の認証付き暗号と認証タグが必要です。CPU・通信量・メモリ・消費電力が増えます
+- 暗号化は通知のワーカーで行い、キー入力の処理の外で動きます。ただし CPU と無線は共有するため、入力・表示の遅れやバッテリーへの影響がゼロとは保証できません
+- この移植性のある Noise-C の実装は、ハードウェアの暗号支援を前提にしていません
+- ファームウェアのビルド、Noise のテストベクタ、ネイティブのシミュレータのテストは確認済みです
+- **未測定**：実機での、遅延・最大 RAM・バッテリーへの影響。コンパイル時の RAM の数字には、一時的な確保やスタックの最大使用量が含まれません
+
+---
+
+## 📚 関連ドキュメント
+
+- [v2 のワイヤープロトコル](docs/protocol-v2.md)（クライアントを作るとき）
+- Chirakey の表示の切り替えは、このフォークで独立したキーの購読を使います。保護なしのファームウェアで再ロックされていると、解除されるまでアプリ側でのフィルタリングに戻ります。Studio のロックの条件は元のままです

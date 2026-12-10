@@ -95,6 +95,6 @@ sending from the shared low-priority queue, but is not a replacement for
 transport-level timeout/error handling in the ZMK version used by the keyboard.
 
 Native clients should keep long-term secrets in the OS credential store and
-crypto operations outside an untrusted display renderer. Keymap Viewer injects
+crypto operations outside an untrusted display renderer. Chirakey injects
 a host security adapter into its reusable ZMK source interface, so firmware
 protocol code does not depend on Tauri or a particular OS.
